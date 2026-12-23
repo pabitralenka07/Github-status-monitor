@@ -37,7 +37,9 @@
 │   ├── test_routes.py         # 🧪 Route, cache, error-mapping & header tests
 │   └── test_status_client.py  # 🧪 Offline client & normalization tests
 ├── pyproject.toml             # 📦 Project, pytest, ruff & coverage configuration
-└── requirements.txt           # 📋 Runtime & development dependencies
+├── requirements.txt           # 📋 Runtime & development dependencies
+├── index.html                 # 🌐 Static entry point for GitHub Pages (upstream CORS mode)
+└── .nojekyll                  # 📄 Disables Jekyll processing on GitHub Pages
 ```
 
 ---

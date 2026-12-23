@@ -2,6 +2,21 @@
   "use strict";
 
   const API_ENDPOINT = "/api/status";
+  const UPSTREAM_ENDPOINT = "https://www.githubstatus.com/api/v2/summary.json";
+  const CLIENT_CACHE_TTL_MS = 30000;
+
+  const STATUS_SPECS = {
+    operational: { status: "operational", label: "Operational", severity: 0 },
+    under_maintenance: { status: "under_maintenance", label: "Under Maintenance", severity: 1 },
+    degraded_performance: {
+      status: "degraded_performance",
+      label: "Degraded Performance",
+      severity: 2,
+    },
+    partial_outage: { status: "partial_outage", label: "Partial Outage", severity: 3 },
+    major_outage: { status: "major_outage", label: "Major Outage", severity: 4 },
+  };
+  const UNKNOWN_STATUS_SPEC = { status: "unknown", label: "Unknown", severity: 2 };
 
   const STATUS_ICONS = {
     operational: "\u2713",
@@ -37,6 +52,144 @@
 
   let isFetching = false;
   let hasLoadedOnce = false;
+  let clientCache = null;
+
+  function isUpstreamMode() {
+    return document.body && document.body.dataset.statusSource === "upstream";
+  }
+
+  function asOptionalStr(value) {
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      return trimmed || null;
+    }
+    return null;
+  }
+
+  function asStr(value, fallback = "") {
+    const parsed = asOptionalStr(value);
+    return parsed !== null ? parsed : fallback;
+  }
+
+  function resolveStatusSpec(rawStatus) {
+    if (typeof rawStatus === "string") {
+      const key = rawStatus.trim().toLowerCase();
+      if (Object.hasOwn(STATUS_SPECS, key)) {
+        return STATUS_SPECS[key];
+      }
+    }
+    return UNKNOWN_STATUS_SPEC;
+  }
+
+  function normalizeUpstreamPayload(payload) {
+    const statusObj =
+      payload.status && typeof payload.status === "object" ? payload.status : {};
+    const pageObj =
+      payload.page && typeof payload.page === "object" ? payload.page : {};
+
+    const rawComponents = Array.isArray(payload.components) ? payload.components : [];
+    const components = [];
+    for (const entry of rawComponents) {
+      if (!entry || typeof entry !== "object" || entry.group) {
+        continue;
+      }
+      const spec = resolveStatusSpec(entry.status);
+      components.push({
+        id: asStr(entry.id),
+        name: asStr(entry.name, "Unnamed component"),
+        status: spec.status,
+        label: spec.label,
+        severity: spec.severity,
+        updated_at: asOptionalStr(entry.updated_at),
+        description: asOptionalStr(entry.description),
+      });
+    }
+    components.sort(
+      (a, b) =>
+        b.severity - a.severity ||
+        a.name.toLowerCase().localeCompare(b.name.toLowerCase())
+    );
+
+    const rawIncidents = Array.isArray(payload.incidents) ? payload.incidents : [];
+    const incidents = [];
+    for (const entry of rawIncidents) {
+      if (!entry || typeof entry !== "object") {
+        continue;
+      }
+      incidents.push({
+        name: asStr(entry.name, "Active incident"),
+        impact: asStr(entry.impact, "unknown"),
+        status: asStr(entry.status, "unknown"),
+        url: asStr(entry.shortlink),
+      });
+    }
+
+    return {
+      fetched_at: new Date().toISOString(),
+      upstream_updated_at: asStr(pageObj.updated_at),
+      overall: {
+        indicator: asStr(statusObj.indicator, "unknown"),
+        description: asStr(statusObj.description, "Status unavailable"),
+      },
+      components,
+      incidents,
+      cached: false,
+      cache_age_seconds: 0,
+    };
+  }
+
+  async function loadStatusPayload() {
+    if (!isUpstreamMode()) {
+      const response = await fetch(API_ENDPOINT, {
+        headers: { Accept: "application/json" },
+      });
+
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+
+      if (!response.ok) {
+        const serverDetail =
+          payload && typeof payload.detail === "string"
+            ? payload.detail
+            : `Server returned HTTP ${response.status}.`;
+        throw new Error(serverDetail);
+      }
+
+      if (!payload || typeof payload !== "object") {
+        throw new Error("Received an invalid response from the status API.");
+      }
+      return payload;
+    }
+
+    const now = Date.now();
+    if (clientCache && now - clientCache.storedAt < CLIENT_CACHE_TTL_MS) {
+      return {
+        ...clientCache.report,
+        cached: true,
+        cache_age_seconds: Math.round(((now - clientCache.storedAt) / 1000) * 1000) / 1000,
+      };
+    }
+
+    const response = await fetch(UPSTREAM_ENDPOINT, {
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) {
+      throw new Error(`GitHub Status returned HTTP ${response.status}.`);
+    }
+
+    const raw = await response.json();
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new Error("Received an invalid response from GitHub Status.");
+    }
+
+    const normalized = normalizeUpstreamPayload(raw);
+    clientCache = { report: normalized, storedAt: Date.now() };
+    return normalized;
+  }
 
   function announce(message) {
     liveAnnouncer.textContent = "";
@@ -252,28 +405,7 @@
     announce("Fetching latest GitHub status.");
 
     try {
-      const response = await fetch(API_ENDPOINT, {
-        headers: { Accept: "application/json" },
-      });
-
-      let payload = null;
-      try {
-        payload = await response.json();
-      } catch {
-        payload = null;
-      }
-
-      if (!response.ok) {
-        const serverDetail =
-          payload && typeof payload.detail === "string"
-            ? payload.detail
-            : `Server returned HTTP ${response.status}.`;
-        throw new Error(serverDetail);
-      }
-
-      if (!payload || typeof payload !== "object") {
-        throw new Error("Received an invalid response from the status API.");
-      }
+      const payload = await loadStatusPayload();
 
       clearError();
       const announcement = renderOverall(payload);

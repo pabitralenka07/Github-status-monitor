@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f5efe6" />
+    <meta
+      name="description"
+      content="Live GitHub service status dashboard for mobile and desktop web."
+    />
+    <title>GitHub Status</title>
+    <link rel="stylesheet" href="app/static/css/styles.css" />
+    <script src="app/static/js/app.js" defer></script>
+  </head>
+  <body data-status-source="upstream">
+    <div class="page-shell">
+      <header class="app-header">
+        <div class="header-copy">
+          <h1>GitHub Status</h1>
+          <p class="subtitle">Live service health from githubstatus.com</p>
+        </div>
+        <button type="button" id="refresh-btn" class="refresh-button">
+          Get Status
+        </button>
+      </header>
+
+      <p id="live-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></p>
+
+      <div id="error-banner" class="error-banner" role="alert" hidden>
+        <strong id="error-title">Unable to refresh status</strong>
+        <p id="error-detail" class="error-detail"></p>
+      </div>
+
+      <main>
+        <section
+          id="overall-banner"
+          class="overall-banner"
+          data-indicator="unknown"
+          aria-labelledby="overall-description"
+        >
+          <div class="overall-top">
+            <div class="overall-heading-group">
+              <span id="overall-icon" class="overall-icon" aria-hidden="true">?</span>
+              <div>
+                <h2 id="overall-description" class="overall-description">
+                  Loading GitHub status...
+                </h2>
+                <p id="issue-summary" class="issue-summary">
+                  Waiting for component data
+                </p>
+              </div>
+            </div>
+            <span id="stale-badge" class="stale-badge" hidden>Stale data</span>
+          </div>
+          <p id="last-updated" class="last-updated">Last updated: —</p>
+        </section>
+
+        <section
+          id="incidents-section"
+          class="panel incidents-panel"
+          aria-labelledby="incidents-heading"
+          hidden
+        >
+          <h2 id="incidents-heading" class="section-heading">Active Incidents</h2>
+          <ul id="incidents-list" class="incidents-list"></ul>
+        </section>
+
+        <section class="panel" aria-labelledby="components-heading">
+          <div class="section-header">
+            <h2 id="components-heading" class="section-heading">Components</h2>
+            <span id="components-count" class="components-count" hidden></span>
+          </div>
+          <ul id="components-list" class="components-list"></ul>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
